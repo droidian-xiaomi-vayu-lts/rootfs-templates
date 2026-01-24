@@ -6,6 +6,7 @@ ROOTFS_PATH=$(find ${PWD} -maxdepth 1 -mindepth 1 -type d -name '.debos-*' -prin
 ROOTFS_SIZE=$(du -sm $ROOTFS_PATH | awk '{ print $1 }')
 
 ZIP_NAME=${1}
+VG_NAME=${2} && [ -n "${VG_NAME}" ] || VG_NAME="droidian"
 WORK_DIR=${ZIP_NAME}.work
 IMG_SIZE=$(( ${ROOTFS_SIZE} + 250 + 128 + 150 )) # FIXME 250MB + 128MB + 150MB contingency
 IMG_MOUNTPOINT=".image"
@@ -34,18 +35,18 @@ pvcreate ${DEVICE}
 
 # Create LVM volume group
 echo "Creating VG"
-vgcreate droidian "${DEVICE}"
+vgcreate "${VG_NAME}" "${DEVICE}"
 
 # Create LVs, currently
 # 1) droidian-persistent (128M)
 # 2) droidian-reserved (32M)
 # 3) droidian-rootfs (rest)
 echo "Creating LVs"
-lvcreate --zero n -L 128M -n droidian-persistent droidian
-lvcreate --zero n -L 32M -n droidian-reserved droidian
-lvcreate --zero n -l 100%FREE -n droidian-rootfs droidian
+lvcreate --zero n -L 128M -n droidian-persistent "${VG_NAME}"
+lvcreate --zero n -L 32M -n droidian-reserved "${VG_NAME}"
+lvcreate --zero n -l 100%FREE -n droidian-rootfs "${VG_NAME}"
 
-vgchange -ay droidian
+vgchange -ay "${VG_NAME}"
 vgscan --mknodes -v
 
 sleep 5
@@ -60,7 +61,7 @@ sleep 5
 # We workaround that by bind-mounting /dev to /host-dev, so that the host's
 # /dev is still available, but we need to determine the correct path
 # by ourselves
-ROOTFS_VOLUME=$(realpath /dev/mapper/droidian-droidian--rootfs)
+ROOTFS_VOLUME=$(realpath /dev/mapper/${VG_NAME}-droidian--rootfs)
 ROOTFS_VOLUME=${ROOTFS_VOLUME/\/dev/\/host-dev}
 
 # Create rootfs filesystem
@@ -87,7 +88,7 @@ echo "umount root image"
 umount ${IMG_MOUNTPOINT}
 
 # clean up
-vgchange -an droidian
+vgchange -an "${VG_NAME}"
 
 losetup -d ${DEVICE}
 
