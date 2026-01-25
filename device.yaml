@@ -10,6 +10,8 @@
 {{- $droidian_version := or .droidian_version "current" -}}
 {{- $droidian_variant := or .droidian_variant "" -}}
 {{- $droidian_vg_name := or .droidian_vg_name "" -}}
+{{- $device_apt_pkgs := or .device_apt_pkgs "" -}}
+{{- $product := or .product "" -}}
 
 architecture: {{ $architecture }}
 droidian_vg_name: {{ $droidian_vg_name }}
@@ -26,6 +28,8 @@ actions:
       use_internal_repository: {{ $use_internal_repository }}
       droidian_version: {{ $droidian_version }}
       droidian_variant: {{ $droidian_variant }}
+      device_apt_pkgs: {{ $device_apt_pkgs }}
+      product: {{ $product }}
 
   - action: recipe
     description: Install device-specific packages
