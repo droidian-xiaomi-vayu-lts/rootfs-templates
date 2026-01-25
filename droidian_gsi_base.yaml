@@ -8,6 +8,8 @@
 {{- $username := or .username "droidian" -}}
 {{- $password := or .password "1234" -}}
 {{- $hostname := or .hostname "droidian" -}}
+{{- $device_apt_pkgs := or .device_apt_pkgs "" -}}
+{{- $product := or .product "" -}}
 
 architecture: {{ $architecture }}
 actions:
@@ -21,6 +23,8 @@ actions:
       use_internal_repository: {{ $use_internal_repository }}
       droidian_version: {{ $droidian_version }}
       droidian_variant: {{ $droidian_variant }}
+      device_apt_pkgs: {{ $device_apt_pkgs }}
+      product: {{ $product }}
 
   - action: apt
     chroot: true

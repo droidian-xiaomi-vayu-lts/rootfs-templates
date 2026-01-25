@@ -10,6 +10,8 @@
 {{- $username := or .username "droidian" -}}
 {{- $password := or .password "1234" -}}
 {{- $hostname := or .hostname "droidian" -}}
+{{- $device_apt_pkgs := or .device_apt_pkgs "" -}}
+{{- $product := or .product "" -}}
 
 architecture: {{ $architecture }}
 actions:
@@ -27,6 +29,8 @@ actions:
       username: {{ $username }}
       password: {{ $password }}
       hostname: {{ $hostname }}
+      device_apt_pkgs: {{ $device_apt_pkgs }}
+      product: {{ $product }}
 
   - action: apt
     chroot: true
