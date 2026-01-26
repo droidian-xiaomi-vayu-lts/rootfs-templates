@@ -6,7 +6,10 @@ ROOTFS_PATH=$(find ${PWD} -maxdepth 1 -mindepth 1 -type d -name '.debos-*' -prin
 ROOTFS_SIZE=$(du -sm $ROOTFS_PATH | awk '{ print $1 }')
 
 ZIP_NAME=${1}
-VG_NAME=${2} && [ -n "${VG_NAME}" ] || VG_NAME="droidian"
+VG_NAME=${2} && [ "${VG_NAME}" == "False" ] && VG_NAME="droidian"
+EXTRA_ARTIFACTS=${3}
+ROOTFS_LV_LIST=($4)
+
 WORK_DIR=${ZIP_NAME}.work
 IMG_SIZE=$(( ${ROOTFS_SIZE} + 250 + 128 + 150 )) # FIXME 250MB + 128MB + 150MB contingency
 IMG_MOUNTPOINT=".image"
@@ -83,9 +86,25 @@ sync
 mkdir -p ${IMG_MOUNTPOINT}/var/lib/halium
 touch ${IMG_MOUNTPOINT}/var/lib/halium/requires-lvm-resize
 
+# create artifact rootfs files tar.gz
+if [ "${EXTRA_ARTIFACTS}" == "True" ]; then
+    echo "Creating artifact rootfs files tar.gz"
+    tar zcf  "out/${ZIP_NAME%.zip}_ROOTFS.tar.gz" -C ${IMG_MOUNTPOINT} .
+fi
+
 # umount the image
 echo "umount root image"
 umount ${IMG_MOUNTPOINT}
+
+# create artifact rootfs lv raw image
+if [ "${EXTRA_ARTIFACTS}" == "True" ]; then
+    echo "Creating artifact rootfs lv raw image"
+    dd if="${ROOTFS_VOLUME}" of="${WORK_DIR}/${ZIP_NAME%.zip}_LV-rootfs.raw" bs=4M
+    echo "Compressing raw image artifact into a tar.gz"
+    tar zcf "out/${ZIP_NAME%.zip}_LV-rootfs.raw.tar.gz" -C "${WORK_DIR}" "${ZIP_NAME%.zip}_LV-rootfs.raw"
+    echo "Cleaning uncompressed image"
+    rm "${WORK_DIR}/${ZIP_NAME%.zip}_LV-rootfs.raw"
+fi
 
 # clean up
 vgchange -an "${VG_NAME}"
@@ -123,6 +142,71 @@ if [ -e "${bootimage}" ]; then
 		> ${WORK_DIR}/target/data/device-configuration.conf
 else
 	touch ${WORK_DIR}/target/data/device-configuration.conf
+fi
+
+# Create boot images related artifacts
+# First get the kernel image version using strings
+if [ -e "${bootimage}" ] && [ "${EXTRA_ARTIFACTS}" == "True" ]; then
+    MKBOOT_IN_PATH="${ROOTFS_PATH}/boot"
+    MKBOOT_IN_FILE="$(basename ${bootimage})"
+    echo "Executing berb-mkbootimg-mgr to get the kernel version using strings"
+    strings_kernel_ver="$(\
+        berb-mkbootimg-mgr \
+        --device-target=vayu \
+        --action=strings-kernel-ver \
+        --bootimg-get-from=dir \
+        --bootimg-get-from-dir-path=${MKBOOT_IN_PATH} \
+        --bootimg-get-from-dir-file=${MKBOOT_IN_FILE} \
+        --ramdisk-get-from=image \
+        --kernel-get-from=image \
+        --batch \
+        | tail -n 1 )"
+    echo "VAR strings_kernel_ver = ${strings_kernel_ver}"
+fi
+
+# Create multiple (or single) boot imgs for boot LVs list
+# Function for multi scenario
+generate_multi_lv_artifacts() {
+    # Skip if not enabled
+    [ "${ROOTFS_LV_LIST[0]}" == "False" ] && return 0
+    echo "Generating boot image artifacts for multiple rootfs LVs"
+    for lv_name in ${ROOTFS_LV_LIST[@]}; do
+        berb-mkbootimg-mgr \
+        --device-target=vayu \
+        --action=bootimg-repack \
+        --cmdline-input-type=image \
+        --os-patchlvl-input-type=image \
+        --git-repo-mode=url \
+        --bootimg-get-from=dir \
+        --bootimg-get-from-dir-path=${MKBOOT_IN_PATH} \
+        --bootimg-get-from-dir-file=${MKBOOT_IN_FILE} \
+        --bootimg-out-path=/buildd/sources/out \
+        --bootimg-out-file=default-ext  \
+        --ramdisk-get-from=image \
+        --kernel-get-from=image \
+        --action-sub=cmdline-rootfs-lv-edit \
+        --rootfs-lv=${lv_name} \
+        --batch
+    done
+        #--action-sub=ramdisk-get-skel \
+        #--bootimg-build-release=testing
+}
+# Finally creeate the boot image artifact/s
+if [ -e "${bootimage}" ] && [ "${EXTRA_ARTIFACTS}" == "True" ] && [ "${#ROOTFS_LV_LIST[@]}" -gt "0" ]; then
+    generate_multi_lv_artifacts
+elif [ -e "${bootimage}" ] && [ "${EXTRA_ARTIFACTS}" == "True" ]; then
+    echo "Creating artifact single boot-lv out/boot-${strings_kernel_ver}.img"
+    cp "${bootimage}" "out/boot-${strings_kernel_ver}.img"
+fi
+
+# Create boot extra artifacts
+if [ "${EXTRA_ARTIFACTS}" == "True" ]; then
+    # Create dtbo image artifact
+    [ -e "${dtbo}" ] && echo "Creating artifact out/dtbo-${strings_kernel_ver}.img" && cp "${dtbo}" "out/dtbo-${strings_kernel_ver}.img"
+    # Create vbmeta image artifact
+    [ -e "${vbmeta}" ] && echo "Creating artifact out/vbmeta.img"  && cp "${vbmeta}" "out/vbmeta.img"
+    # Create vendor_boot image artifact
+    [ -e "${vendorboot}" ] && echo "Creating artifact out/vendor_boot-${strings_kernel_ver}.img" && cp "${vendorboot}" "out/vendor_boot-${strings_kernel_ver}.img"
 fi
 
 # generate zip

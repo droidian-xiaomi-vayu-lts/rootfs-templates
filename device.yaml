@@ -9,12 +9,16 @@
 {{- $use_internal_repository := or .use_internal_repository "no" -}}
 {{- $droidian_version := or .droidian_version "current" -}}
 {{- $droidian_variant := or .droidian_variant "" -}}
-{{- $droidian_vg_name := or .droidian_vg_name "" -}}
+{{- $droidian_vg_name := or .droidian_vg_name "False" -}}
 {{- $device_apt_pkgs := or .device_apt_pkgs "" -}}
 {{- $product := or .product "" -}}
+{{- $extra_artifacts := or .extra_artifacts "False" -}}
+{{- $droidian_rootfs_lv_list := or .droidian_rootfs_lv_list "False" -}}
 
 architecture: {{ $architecture }}
 droidian_vg_name: {{ $droidian_vg_name }}
+extra_artifacts: {{ $extra_artifacts }}
+droidian_rootfs_lv_list: {{ $droidian_rootfs_lv_list }}
 actions:
 
   - action: recipe
@@ -59,7 +63,7 @@ actions:
   - action: run
     chroot: false
     description: Generate flashable image
-    script: scripts/genimage.sh {{ $image }} {{ $droidian_vg_name }}
+    script: scripts/genimage.sh {{ $image }} {{ $droidian_vg_name }} {{ $extra_artifacts }} "{{ $droidian_rootfs_lv_list }}"
 {{end}}
 
   - action: run
