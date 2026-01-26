@@ -6,7 +6,8 @@ ROOTFS_PATH=$(find ${PWD} -maxdepth 1 -mindepth 1 -type d -name '.debos-*' -prin
 ROOTFS_SIZE=$(du -sm $ROOTFS_PATH | awk '{ print $1 }')
 
 ZIP_NAME=${1}
-VG_NAME=${2} && [ -n "${VG_NAME}" ] || VG_NAME="droidian"
+VG_NAME=${2} && [ "${VG_NAME}" == "False" ] && VG_NAME="droidian"
+EXTRA_ARTIFACTS=${3}
 WORK_DIR=${ZIP_NAME}.work
 IMG_SIZE=$(( ${ROOTFS_SIZE} + 250 + 128 + 150 )) # FIXME 250MB + 128MB + 150MB contingency
 IMG_MOUNTPOINT=".image"
@@ -83,9 +84,25 @@ sync
 mkdir -p ${IMG_MOUNTPOINT}/var/lib/halium
 touch ${IMG_MOUNTPOINT}/var/lib/halium/requires-lvm-resize
 
+# create artifact rootfs files tar.gz
+if [ "${EXTRA_ARTIFACTS}" == "True" ]; then
+    echo "Creating artifact rootfs files tar.gz"
+    tar zcf  "out/${ZIP_NAME%.zip}_ROOTFS.tar.gz" -C ${IMG_MOUNTPOINT} .
+fi
+
 # umount the image
 echo "umount root image"
 umount ${IMG_MOUNTPOINT}
+
+# create artifact rootfs lv raw image
+if [ "${EXTRA_ARTIFACTS}" == "True" ]; then
+    echo "Creating artifact rootfs lv raw image"
+    dd if="${ROOTFS_VOLUME}" of="${WORK_DIR}/${ZIP_NAME%.zip}_LV-rootfs.raw" bs=4M
+    echo "Compressing raw image artifact into a tar.gz"
+    tar zcf "out/${ZIP_NAME%.zip}_LV-rootfs.raw.tar.gz" -C "${WORK_DIR}" "${ZIP_NAME%.zip}_LV-rootfs.raw"
+    echo "Cleaning uncompressed image"
+    rm "${WORK_DIR}/${ZIP_NAME%.zip}_LV-rootfs.raw"
+fi
 
 # clean up
 vgchange -an "${VG_NAME}"
@@ -123,6 +140,18 @@ if [ -e "${bootimage}" ]; then
 		> ${WORK_DIR}/target/data/device-configuration.conf
 else
 	touch ${WORK_DIR}/target/data/device-configuration.conf
+fi
+
+# Create boot extra artifacts
+if [ "${EXTRA_ARTIFACTS}" == "True" ]; then
+    # Create boot image artifact
+    [ -e "${bootimage}" ] && echo "Creating artifact out/boot.img" && cp "${bootimage}" "out/boot.img"
+    # Create dtbo image artifact
+    [ -e "${dtbo}" ] && echo "Creating artifact out/dtbo.img" && cp "${dtbo}" "out/dtbo.img"
+    # Create vbmeta image artifact
+    [ -e "${vbmeta}" ] && echo "Creating artifact out/vbmeta.img"  && cp "${vbmeta}" "out/vbmeta.img"
+    # Create vendor_boot image artifact
+    [ -e "${vendorboot}" ] && echo "Creating artifact out/vendor_boot.img" && cp "${vendorboot}" "out/vendor_boot.img"
 fi
 
 # generate zip
